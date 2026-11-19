@@ -356,9 +356,12 @@ def generate_launch_description():
             'keyframe_meter_gap': 1.0,
             'keyframe_deg_gap': 10.0,
 
-            # Scan Context (indoor, Unitree L2: 30 m det_range -> same
-            # indoor radius as the corridor benchmark run)
-            'sc_dist_thres': 0.4,
+            # Scan Context. Inert while use_scan_context is False below (only
+            # performSCLoopClosure() reads it) -- backported from
+            # pointlio_lc_l2.launch.py's post-incident fix anyway, in case
+            # use_scan_context is ever turned on here: 0.4 was the pre-incident
+            # value on that file too.
+            'sc_dist_thres': 0.2,
             'sc_max_radius': 20.0,
             # Sensor height above the floor. Upstream hardcoded 2.0 (a car/
             # handheld value) inside SCManager; Pepper carries the L2 at 0.2582 m
@@ -386,30 +389,34 @@ def generate_launch_description():
             'loopClosureFrequency': 4.0,
             'graphUpdateFrequency': 2.0,
             'graphUpdateTimes': 5,
-            # 0.01, not the original 0.1: each odometry edge is 1e-6 rad^2 /
-            # 1e-4 m^2, so a 100-keyframe loop accumulates ~1e-4 / 1e-2. At 0.1
-            # the loop factor was looser than the chain it had to correct and
-            # iSAM2 barely moved the graph. Note robustLoopNoise wraps this in a
-            # Cauchy kernel, so the realised correction is softer than the raw
-            # variance ratio suggests -- and tightening further can therefore
-            # HURT, by making each residual larger in sigmas.
-            #
-            # Splitting rotation from translation (Rot/Trans below, -1.0 = fall
-            # back to the uniform value) was measured at 1e-4 / 1e-2 and did not
-            # beat the uniform 0.01. That test is CONFOUNDED -- FAST-LIO replay
-            # is nondeterministic, so the two arms saw different odometry and
-            # run-to-run variance exceeded the effect. Inconclusive, not
-            # evidence against. To settle it, record /odom_lio and
-            # /cloud_registered_body once and replay that fixed input per arm.
+            # 0.3, not 0.01: 0.01 traded away safety for correction strength.
+            # pointlio_lc_l2.launch.py's sibling comment documents a real map
+            # fold on bag/slam_august_8_bag with these gates loose -- closures
+            # accepted at ICP fitness 0.081-0.178, one old node matching many
+            # queries. The SAME pattern was confirmed LIVE on THIS file against
+            # slam_20260823_aligned before this fix: closures accepted at
+            # fitness 0.287-0.299 (right at the old 0.3 gate) with node 511
+            # alone matched as the "old" side of 13 different closures.
+            # robustLoopNoise wraps this in a Cauchy kernel, but at 0.01 a wrong
+            # closure still pulls the graph ~30x harder than at 0.3 before the
+            # kernel can soften it -- the original reasoning for 0.01 (vs.
+            # upstream's looser 0.1) assumed every accepted closure was
+            # correct, which is exactly what the loosened loopFitnessScoreThreshold
+            # below no longer guaranteed.
             'loopNoiseScoreRot': -1.0,
             'loopNoiseScoreTrans': -1.0,
-            'loopNoiseScore': 0.01,
+            'loopNoiseScore': 0.3,
             # Low on purpose: pubMap() rebuilds the ENTIRE map every call while
             # holding mKF. At 10 Hz and a few hundred keyframes it spins
             # continuously holding the lock, starving keyframe insertion and the
             # ICP thread while the buffers grow unbounded.
             'vizmapFrequency': 0.1,
-            'loopFitnessScoreThreshold': 0.3,
+            # 0.15, not 0.3: same incident as above. 0.3 accepted the
+            # 0.151/0.178 marginal passes that folded the map on
+            # slam_august_8_bag, and the 0.287-0.299 passes confirmed live on
+            # this bag. 0.15 rejects those while keeping the clean 0.02-0.08
+            # fitness closures this run also produced.
+            'loopFitnessScoreThreshold': 0.15,
             'mapviz_filter_size': mapviz_filter_size,
             'map_save_filter_size': map_save_filter_size,
         }],
