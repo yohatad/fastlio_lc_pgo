@@ -16,13 +16,45 @@ from typing import List
 from ament_index_python.packages import get_package_share_directory
 
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
+
+
+# Launch arguments that override the octomap_cloud_filter section of
+# pepper_slam_configuration.yaml, and the parameter each one sets. Empty (the
+# default) keeps the file's value, as in pepper_slam's lio_odom_bridge.launch.py.
+_FILTER_OVERRIDES = {
+    'self_hit_range': 'min_range',
+    'ror_min_neighbors': 'ror_min_neighbors',
+    'ror_radius': 'ror_radius',
+}
+
+
+def _octomap_cloud_filter(context, *args, **kwargs):
+    """Start octomap's cloud filter from the configuration file plus overrides."""
+    import yaml
+    overrides = {}
+    for arg, param in _FILTER_OVERRIDES.items():
+        value = LaunchConfiguration(arg).perform(context)
+        if value != '':
+            overrides[param] = yaml.safe_load(value)
+    return [Node(
+        package='pepper_slam',
+        executable='cloud_range_filter',
+        name='octomap_cloud_filter',
+        output='screen',
+        condition=IfCondition(LaunchConfiguration('occupancy')),
+        parameters=[
+            os.path.join(get_package_share_directory('pepper_slam'), 'config',
+                         'pepper_slam_configuration.yaml'),
+            {'use_sim_time': LaunchConfiguration('use_sim_time'), **overrides},
+        ],
+    )]
 
 
 def generate_launch_description():
@@ -151,8 +183,10 @@ def generate_launch_description():
                     'just above Pepper, so nothing it cannot collide with is mapped.'
     )
     declare_self_hit_range_cmd = DeclareLaunchArgument(
-        'self_hit_range', default_value='0.8',
-        description='Drop scan points closer than this (m) before octomap, to remove '
+        'self_hit_range', default_value='',
+        description='Empty (default) keeps octomap_cloud_filter in '
+                    'pepper_slam_configuration.yaml (0.8). '
+                    'Drop scan points closer than this (m) before octomap, to remove '
                     'the low lidar seeing Pepper self-hits.'
     )
     declare_max_range_cmd = DeclareLaunchArgument(
@@ -160,13 +194,17 @@ def generate_launch_description():
         description='octomap sensor_model.max_range (m).'
     )
     declare_ror_neighbors_cmd = DeclareLaunchArgument(
-        'ror_min_neighbors', default_value='0',
-        description='Radius-outlier removal: drop scan points with fewer than this many '
-                    'neighbours within ror_radius. 0 = OFF (default).'
+        'ror_min_neighbors', default_value='',
+        description='Empty (default) keeps octomap_cloud_filter in '
+                    'pepper_slam_configuration.yaml (0). '
+                    'Radius-outlier removal: drop scan points with fewer than this many '
+                    'neighbours within ror_radius. 0 = OFF.'
     )
     declare_ror_radius_cmd = DeclareLaunchArgument(
-        'ror_radius', default_value='0.5',
-        description='Radius (m) for radius-outlier removal neighbour count.'
+        'ror_radius', default_value='',
+        description='Empty (default) keeps octomap_cloud_filter in '
+                    'pepper_slam_configuration.yaml (0.5). '
+                    'Radius (m) for radius-outlier removal neighbour count.'
     )
     declare_mapviz_filter_size_cmd = DeclareLaunchArgument(
         'mapviz_filter_size', default_value='0.1',
@@ -187,10 +225,7 @@ def generate_launch_description():
     )
     occ_min_z = LaunchConfiguration('occ_min_z')
     occ_max_z = LaunchConfiguration('occ_max_z')
-    self_hit_range = LaunchConfiguration('self_hit_range')
     max_range = LaunchConfiguration('max_range')
-    ror_min_neighbors = LaunchConfiguration('ror_min_neighbors')
-    ror_radius = LaunchConfiguration('ror_radius')
     mapviz_filter_size = LaunchConfiguration('mapviz_filter_size')
     map_save_filter_size = LaunchConfiguration('map_save_filter_size')
 
@@ -242,24 +277,10 @@ def generate_launch_description():
         }],
     )
 
-    # /cloud_registered_body's frame_id must exist in the TF tree or
-    # octomap_server's MessageFilter drops every scan and /projected_map stays
-    # empty. Handled by publish.body_frame in point_lio's config; nothing here.
-    range_filter_node = Node(
-        package='pepper_slam',
-        executable='cloud_range_filter',
-        name='cloud_range_filter',
-        output='screen',
-        condition=IfCondition(occupancy),
-        parameters=[{
-            'use_sim_time': use_sim_time,
-            'input_topic': '/cloud_registered_body',
-            'output_topic': '/cloud_registered_body_filtered',
-            'min_range': self_hit_range,
-            'ror_min_neighbors': ror_min_neighbors,
-            'ror_radius': ror_radius,
-        }],
-    )
+    # octomap's input filter, a cloud_range_filter instance: values from
+    # pepper_slam_configuration.yaml (octomap_cloud_filter), launch arguments
+    # override them. See _octomap_cloud_filter above.
+    range_filter_node = OpaqueFunction(function=_octomap_cloud_filter)
 
     octomap_node = Node(
         package='octomap_server',
