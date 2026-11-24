@@ -214,6 +214,11 @@ def generate_launch_description():
             'rviz_cfg': rviz_cfg,
             'use_sim_time': use_sim_time,
             'bridge_level_frame': 'false',
+            # As in fastlio_lc_l2: flattening needs the level frame's snapshot,
+            # which bridge_level_frame false removes, and this stack levels one
+            # layer up (map -> pgo_init). point_lio's launch used to default it
+            # false; it now leaves it to pepper_slam_configuration.yaml (true).
+            'flatten_base_frame': 'false',
             'config_file': LaunchConfiguration('lio_config_file'),
         }.items()
     )
