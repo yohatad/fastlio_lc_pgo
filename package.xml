@@ -48,7 +48,10 @@
        This dependency was real but undeclared while those scripts lived in
        fast_lio. -->
   <exec_depend>pepper_slam</exec_depend>
-
+  <!-- fastlio_lc_l2 / pointlio_lc_l2 start octomap_server_node for the live
+       /projected_map whenever occupancy:=true, the default. Without this, rosdep
+       never installs it and both mapping launches fail at startup. -->
+  <exec_depend>octomap_server</exec_depend>
 
   <export>
     <build_type>ament_cmake</build_type>
