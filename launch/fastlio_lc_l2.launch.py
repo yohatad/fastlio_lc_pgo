@@ -386,7 +386,8 @@ def generate_launch_description():
             'sc_max_radius': 20.0,
             # Sensor height above the floor. Upstream hardcoded 2.0 (a car/
             # handheld value) inside SCManager; Pepper carries the L2 at 0.2582 m
-            # per pepper_slam/data/sensor_tf.yaml. Wrong values here skew the
+            # per pepper_slam/urdf/sensor_rig.xacro (pepper_slam's
+            # test_rig_consistency.py checks it). Wrong values here skew the
             # height binning the descriptor is built from.
             'sc_lidar_height': 0.2582,
             # OFF: Scan Context's failure mode is self-similar geometry, and a
