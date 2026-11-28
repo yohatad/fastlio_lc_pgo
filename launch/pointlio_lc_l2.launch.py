@@ -131,14 +131,12 @@ def generate_launch_description():
 
     declare_lio_config_file_cmd = DeclareLaunchArgument(
         'lio_config_file', default_value='l2lidar_rsimu.yaml',
-        description='Point-LIO config. l2lidar_rsimu.yaml uses the RealSense '
-                    'IMU (default); l2lidar_node.yaml uses the L2 s own -- see '
-                    'utils/L2_IMU/REPORT.md.')
+        description='Point-LIO config: l2lidar_rsimu.yaml, the RealSense IMU '
+                    '(the L2 s own loses heading; see utils/L2_IMU/REPORT.md).')
     declare_lidar_imu_frame_cmd = DeclareLaunchArgument(
         'lidar_imu_frame', default_value='camera_imu_optical_frame',
-        description='Static frame matching the config s publish.body_frame. '
-                    'camera_imu_optical_frame for l2lidar_rsimu.yaml, '
-                    'l2lidar_frame_imu for l2lidar_node.yaml.')
+        description='Static frame matching the config s publish.body_frame '
+                    '(camera_imu_optical_frame for l2lidar_rsimu.yaml).')
     declare_rviz_cmd = DeclareLaunchArgument(
         'rviz', default_value='true',
         description='Launch RViz2 with both the raw Point-LIO view and the loop-closure '
